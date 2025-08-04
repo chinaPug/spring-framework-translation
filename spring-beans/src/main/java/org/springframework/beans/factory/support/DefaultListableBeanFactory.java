@@ -915,12 +915,24 @@ public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFacto
 
 		// Iterate over a copy to allow for init methods which in turn register new bean definitions.
 		// While this may not be part of the regular factory bootstrap, it does otherwise work fine.
+		// 所有的beanDefinition的名字都已经收集到了this.beanDefinitionNames中，
+		// 这里使用拷贝构造函数，目的是更加安全的去访问，
+		// 同时便于新增的beanDefinition到原有的beanDefinitionNames中
 		List<String> beanNames = new ArrayList<>(this.beanDefinitionNames);
 
 		// Trigger initialization of all non-lazy singleton beans...
+		/***********下述循环即为循环生成单例bean的过程**************/
 		for (String beanName : beanNames) {
+			// 获取最终的BeanDefinition
 			RootBeanDefinition bd = getMergedLocalBeanDefinition(beanName);
+			// 这里会判断能在此处被生成bean的条件：
+			// 1、不是抽象类
+			// 2、scope是单例
+			// 3、非懒加载
+			// 这里侧面说明了一个问题，当在抽象类上标注spring bean相关的注解时，
+			// 也会对其收集beanDefinition，只不过不实例化而已
 			if (!bd.isAbstract() && bd.isSingleton() && !bd.isLazyInit()) {
+				// todo 从名字角度判断是否是工厂bean，这个if没看完
 				if (isFactoryBean(beanName)) {
 					Object bean = getBean(FACTORY_BEAN_PREFIX + beanName);
 					if (bean instanceof FactoryBean) {
@@ -940,11 +952,13 @@ public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFacto
 						}
 					}
 				}
+				// 非工厂bean的创建直接走getBean方法
 				else {
 					getBean(beanName);
 				}
 			}
 		}
+		/***********上述循环即为循环生成单例bean的过程**************/
 
 		// Trigger post-initialization callback for all applicable beans...
 		for (String beanName : beanNames) {

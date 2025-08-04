@@ -1,6 +1,6 @@
-package cn.pug.spring.debug;
+package org.springframework.debug;
 
-import cn.pug.spring.debug.config.AppConfig;
+import org.springframework.debug.config.AppConfig;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 public class Main {

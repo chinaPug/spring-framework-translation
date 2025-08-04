@@ -1,4 +1,4 @@
-import cn.pug.spring.debug.config.AppConfig;
+import org.springframework.debug.config.AppConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
