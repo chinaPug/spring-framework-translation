@@ -8,6 +8,8 @@ public class B {
     @Autowired
     private A a;
 
+	@Autowired
+	private C c;
     public void BSay() {
     }
 }
