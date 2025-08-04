@@ -553,10 +553,21 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader
 			ConfigurableListableBeanFactory beanFactory = obtainFreshBeanFactory();
 
 			// Prepare the bean factory for use in this context.
+			// 准备beanFactory的相关内容：
+			// 1、解析相关：
+			// （1）基础配置：设置类加载器和表达式解析器
+			// （2）资源处理：注册资源编辑器用于类型转换
+			// 2、设置Aware接口的后置处理器：添加专门的后置处理器处理各种Aware接口
+			// 3、设置特定的与当前context相关的bean：beanFactory（IOC容器）、ResourceLoader（资源解析）、ApplicationEventPublisher（事件发布）、ApplicationContext（应用上下文）
+			// 4、设置事件监听bean的后置处理器：注册ApplicationListener检测器
+			// 5、织入支持：配置LoadTimeWeaver支持（如果存在）
+			// 6、设置环境Bean：注册环境相关的单例Bean
 			prepareBeanFactory(beanFactory);
 
 			try {
 				// Allows post-processing of the bean factory in context subclasses.
+				// 一个空的方法，用于子类的扩展
+				// todo 晚点看看web在这实现了什么
 				postProcessBeanFactory(beanFactory);
 
 				StartupStep beanPostProcess = this.applicationStartup.start("spring.context.beans.post-process");
@@ -681,11 +692,26 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader
 		// Tell the internal bean factory to use the context's class loader etc.
 		beanFactory.setBeanClassLoader(getClassLoader());
 		if (!shouldIgnoreSpel) {
+			// 设置SpEL语法的解析器，以#{}标识
+			// 例如：
+			// @Value("#{systemProperties['java.home']}")
 			beanFactory.setBeanExpressionResolver(new StandardBeanExpressionResolver(beanFactory.getBeanClassLoader()));
 		}
+		// 注册资源编辑器
+		// 例如：
+		// @Value("classpath:application.properties")
+		// private Resource configResource;
+		// 自动将字符串转换为Resource对象
+		// @Value("java.lang.String")
+		// private Class<?> stringClass;
+		// 自动将类名字符串转换为Class对象
 		beanFactory.addPropertyEditorRegistrar(new ResourceEditorRegistrar(this, getEnvironment()));
 
 		// Configure the bean factory with context callbacks.
+		// 在beanFactory添加ApplicationContextAwareProcessor这个beanPostProcessor
+		// 同时忽略下面这些类型，原因是ApplicationContextAwareProcessor负责这些Aware的处理，点进去在invokeAwareInterfaces方法就可以看到；
+		// 观察ApplicationContextAwareProcessor也可以看到，这些Aware接口是在postProcessBeforeInitialization方法注入的，
+		// 也就是说这些Aware接口是在bean初始化之前注入的，而不是在bean初始化之后注入的。
 		beanFactory.addBeanPostProcessor(new ApplicationContextAwareProcessor(this));
 		beanFactory.ignoreDependencyInterface(EnvironmentAware.class);
 		beanFactory.ignoreDependencyInterface(EmbeddedValueResolverAware.class);
@@ -697,12 +723,18 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader
 
 		// BeanFactory interface not registered as resolvable type in a plain factory.
 		// MessageSource registered (and found for autowiring) as a bean.
+		// 以下是spring的一些特殊bean，因此要单独去设置
+		// 比如设置BeanFactory专指此处的beanFactory，
+		// ResourceLoader（资源解析）、ApplicationEventPublisher（事件发布）、ApplicationContext（应用上下文）都是当前的context
 		beanFactory.registerResolvableDependency(BeanFactory.class, beanFactory);
 		beanFactory.registerResolvableDependency(ResourceLoader.class, this);
 		beanFactory.registerResolvableDependency(ApplicationEventPublisher.class, this);
 		beanFactory.registerResolvableDependency(ApplicationContext.class, this);
 
 		// Register early post-processor for detecting inner beans as ApplicationListeners.
+		// 添加ApplicationListenerDetector这个beanPostProcessor
+		// 用于检测实现了ApplicationListener的子类bean，并添加到applicationListeners中
+		// 值得注意的是检测和添加的逻辑是在postProcessAfterInitialization中完成的
 		beanFactory.addBeanPostProcessor(new ApplicationListenerDetector(this));
 
 		// Detect a LoadTimeWeaver and prepare for weaving, if found.
@@ -713,6 +745,7 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader
 		}
 
 		// Register default environment beans.
+		// 注册环境变量相关的bean
 		if (!beanFactory.containsLocalBean(ENVIRONMENT_BEAN_NAME)) {
 			beanFactory.registerSingleton(ENVIRONMENT_BEAN_NAME, getEnvironment());
 		}

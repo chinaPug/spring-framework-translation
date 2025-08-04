@@ -1,11 +1,11 @@
 package cn.pug.spring.debug.component;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
+//import org.springframework.beans.factory.annotation.Autowired;
+//import org.springframework.stereotype.Component;
 
-@Component
+//@Component
 public class B {
-    @Autowired
+//    @Autowired
     private A a;
 
     public void BSay() {
