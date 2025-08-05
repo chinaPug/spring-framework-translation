@@ -547,9 +547,11 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader
 			StartupStep contextRefresh = this.applicationStartup.start("spring.context.refresh");
 
 			// Prepare this context for refreshing.
+			// 设置上下文状态，早期监听器注册表维护
 			prepareRefresh();
 
 			// Tell the subclass to refresh the internal bean factory.
+			// 生成一个新的ioc容器
 			ConfigurableListableBeanFactory beanFactory = obtainFreshBeanFactory();
 
 			// Prepare the bean factory for use in this context.
@@ -567,27 +569,44 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader
 			try {
 				// Allows post-processing of the bean factory in context subclasses.
 				// 一个空的方法，用于子类的扩展
-				// todo 晚点看看web在这实现了什么
+				// spring-web在这注册了与servlet相关的后置处理器
 				postProcessBeanFactory(beanFactory);
 
 				StartupStep beanPostProcess = this.applicationStartup.start("spring.context.beans.post-process");
 				// Invoke factory processors registered as beans in the context.
+				// 执行所有的BeanFactoryPostProcessor
 				invokeBeanFactoryPostProcessors(beanFactory);
 
 				// Register bean processors that intercept bean creation.
+				// 注册和实例化所有的BeanPostProcessor
+				// BeanPostProcessor是spring提供给bean实例初始化前后做扩展的钩子接口
+				// 除了自定义的BeanPostProcessor，Spring还内置了BeanPostProcessor，
+				// 比如监听器检测器，AOP，CGLIB代理，等等
 				registerBeanPostProcessors(beanFactory);
 				beanPostProcess.end();
 
 				// Initialize message source for this context.
+				// 负责国际化消息解析
 				initMessageSource();
 
 				// Initialize event multicaster for this context.
+				// 初始化事件广播器
+				// spring的发布订阅关系是
+				// ApplicationContext内部组合了一个ApplicationEventMulticaster
+				// 当调用publish方法时，会调用ApplicationEventMulticaster的multicastEvent方法
+				// 而所有的监听器也是注册在ApplicationEventMulticaster中的
+				// 因此调用ApplicationEventMulticaster的multicastEvent方法时
+				// 会调用相关的监听器
 				initApplicationEventMulticaster();
 
 				// Initialize other special beans in specific context subclasses.
+				// 初始化特殊bean
+				// spring-web在这初始化了主题
 				onRefresh();
 
 				// Check for listener beans and register them.
+				// 这里只是把所有实现了ApplicationListener的bean都注册到ApplicationEventMulticaster中
+				// 并没有实例化监听器
 				registerListeners();
 
 				// Instantiate all remaining (non-lazy-init) singletons.
@@ -630,6 +649,7 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader
 	protected void prepareRefresh() {
 		// Switch to active.
 		this.startupDate = System.currentTimeMillis();
+		// closed和active都为AtomicBoolean类型，用于表示当前上下文是否关闭和激活
 		this.closed.set(false);
 		this.active.set(true);
 
@@ -643,13 +663,16 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader
 		}
 
 		// Initialize any placeholder property sources in the context environment.
+		// 供子类实现，spring-web中进行了实现（需要额外加入一些servlet上下文初始化参数）
+		// 如果不实现，则使用默认属性源：只会包含系统属性、环境变量等标准属性源
 		initPropertySources();
 
 		// Validate that all properties marked as required are resolvable:
 		// see ConfigurablePropertyResolver#setRequiredProperties
+		// 在上下文刷新前，需要验证所有必要的参数是否都已满足
 		getEnvironment().validateRequiredProperties();
-
 		// Store pre-refresh ApplicationListeners...
+		//todo 暂时不懂这个早期监听器
 		if (this.earlyApplicationListeners == null) {
 			this.earlyApplicationListeners = new LinkedHashSet<>(this.applicationListeners);
 		}

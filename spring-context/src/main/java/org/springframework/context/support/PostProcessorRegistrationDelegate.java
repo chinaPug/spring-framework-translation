@@ -50,12 +50,25 @@ import org.springframework.lang.Nullable;
  * @author Sam Brannen
  * @since 4.0
  */
+// 这是一个委托类，负责处理AbstractApplicationContext的后处理器相关操作
 final class PostProcessorRegistrationDelegate {
 
 	private PostProcessorRegistrationDelegate() {
 	}
 
-
+	/**
+	 * 这个方法是重载方法，内部不断调用其他的重载方法进行更细粒度的实现
+	 * 其目的是调用所有的BeanFactoryPostProcessor实现类方法
+	 * 且bean执行按照实现接口的顺序如下：
+	 * 1. BeanDefinitionRegistryPostProcessor
+	 * 2. BeanFactoryPostProcessor
+	 * 按照优先级接口执行顺序如下：
+	 * 1. PriorityOrdered
+	 * 2. Ordered
+	 * 3. 无排序接口
+	 * @param beanFactory
+	 * @param beanFactoryPostProcessors
+	 */
 	public static void invokeBeanFactoryPostProcessors(
 			ConfigurableListableBeanFactory beanFactory, List<BeanFactoryPostProcessor> beanFactoryPostProcessors) {
 
@@ -71,16 +84,29 @@ final class PostProcessorRegistrationDelegate {
 		// list of all declined PRs involving changes to PostProcessorRegistrationDelegate
 		// to ensure that your proposal does not result in a breaking change:
 		// https://github.com/spring-projects/spring-framework/issues?q=PostProcessorRegistrationDelegate+is%3Aclosed+label%3A%22status%3A+declined%22
+		// 这里是作者用于表述该方法中的多个循环和列表是刻意为之，
+		// 目的是遵循顺序PriorityOrdered 和 Ordered 处理器的约定，并且避免重复
+		// 并告知所有想在此提pr的人，先去看下已经被拒绝的pr列表
 
 		// Invoke BeanDefinitionRegistryPostProcessors first, if any.
+		// 这里说了，当存在BeanDefinitionRegistryPostProcessors时，会先执行
+		// BeanDefinitionRegistryPostProcessors是继承了BeanFactoryPostProcessor的
 		Set<String> processedBeans = new HashSet<>();
 
 		if (beanFactory instanceof BeanDefinitionRegistry) {
+			// 我们一般用的beanFactory是DefaultListableBeanFactory，它也是一个BeanDefinitionRegistry
+			// 即配置时BeanDefinitionRegistry身份允许它注册bean定义
+			// 运行时BeanFactory身份允许它创建和管理bean
 			BeanDefinitionRegistry registry = (BeanDefinitionRegistry) beanFactory;
+			// 定义两个列表分开存储BeanFactoryPostProcessor和BeanDefinitionRegistryPostProcessor
 			List<BeanFactoryPostProcessor> regularPostProcessors = new ArrayList<>();
 			List<BeanDefinitionRegistryPostProcessor> registryProcessors = new ArrayList<>();
 
+			// 此处遍历的beanFactoryPostProcessors是方法入参
 			for (BeanFactoryPostProcessor postProcessor : beanFactoryPostProcessors) {
+				// 为了保证BeanDefinitionRegistryPostProcessor优先于BeanFactoryPostProcessor执行
+				// 所以这里做了判断分支，如果是BeanDefinitionRegistryPostProcessor则加入registryProcessors，
+				// 并且执行它这一层级的方法，即postProcessBeanDefinitionRegistry
 				if (postProcessor instanceof BeanDefinitionRegistryPostProcessor) {
 					BeanDefinitionRegistryPostProcessor registryProcessor =
 							(BeanDefinitionRegistryPostProcessor) postProcessor;
@@ -99,9 +125,11 @@ final class PostProcessorRegistrationDelegate {
 			List<BeanDefinitionRegistryPostProcessor> currentRegistryProcessors = new ArrayList<>();
 
 			// First, invoke the BeanDefinitionRegistryPostProcessors that implement PriorityOrdered.
+			// 首先获取所有实现了BeanDefinitionRegistryPostProcessor的bean，包括非单例
 			String[] postProcessorNames =
 					beanFactory.getBeanNamesForType(BeanDefinitionRegistryPostProcessor.class, true, false);
 			for (String ppName : postProcessorNames) {
+				// 遍历查找实现PriorityOrdered接口的，
 				if (beanFactory.isTypeMatch(ppName, PriorityOrdered.class)) {
 					currentRegistryProcessors.add(beanFactory.getBean(ppName, BeanDefinitionRegistryPostProcessor.class));
 					processedBeans.add(ppName);
@@ -113,6 +141,7 @@ final class PostProcessorRegistrationDelegate {
 			currentRegistryProcessors.clear();
 
 			// Next, invoke the BeanDefinitionRegistryPostProcessors that implement Ordered.
+			// 接下来，调用所有实现Ordered接口的BeanDefinitionRegistryPostProcessors
 			postProcessorNames = beanFactory.getBeanNamesForType(BeanDefinitionRegistryPostProcessor.class, true, false);
 			for (String ppName : postProcessorNames) {
 				if (!processedBeans.contains(ppName) && beanFactory.isTypeMatch(ppName, Ordered.class)) {
@@ -126,6 +155,7 @@ final class PostProcessorRegistrationDelegate {
 			currentRegistryProcessors.clear();
 
 			// Finally, invoke all other BeanDefinitionRegistryPostProcessors until no further ones appear.
+			// 最后调用所有没有优先级标注的BeanDefinitionRegistryPostProcessors
 			boolean reiterate = true;
 			while (reiterate) {
 				reiterate = false;
@@ -153,6 +183,7 @@ final class PostProcessorRegistrationDelegate {
 			invokeBeanFactoryPostProcessors(beanFactoryPostProcessors, beanFactory);
 		}
 
+		// 下面其实同上面逻辑是一样的，只不过换成了BeanFactoryPostProcessor
 		// Do not initialize FactoryBeans here: We need to leave all regular beans
 		// uninitialized to let the bean factory post-processors apply to them!
 		String[] postProcessorNames =
@@ -217,25 +248,33 @@ final class PostProcessorRegistrationDelegate {
 		// list of all declined PRs involving changes to PostProcessorRegistrationDelegate
 		// to ensure that your proposal does not result in a breaking change:
 		// https://github.com/spring-projects/spring-framework/issues?q=PostProcessorRegistrationDelegate+is%3Aclosed+label%3A%22status%3A+declined%22
-
+		// 获取所有的BeanPostProcessor
 		String[] postProcessorNames = beanFactory.getBeanNamesForType(BeanPostProcessor.class, true, false);
 
 		// Register BeanPostProcessorChecker that logs an info message when
 		// a bean is created during BeanPostProcessor instantiation, i.e. when
 		// a bean is not eligible for getting processed by all BeanPostProcessors.
+		// beanProcessor的目标数量是当前已经在bean Factory中注册的，
+		// 下一行手动注册的BeanPostProcessorChecker（也是一个BeanPostProcessor），
+		// 再就是马上要注册并实例化的
 		int beanProcessorTargetCount = beanFactory.getBeanPostProcessorCount() + 1 + postProcessorNames.length;
 		beanFactory.addBeanPostProcessor(new BeanPostProcessorChecker(beanFactory, beanProcessorTargetCount));
 
 		// Separate between BeanPostProcessors that implement PriorityOrdered,
 		// Ordered, and the rest.
+		// 还是按照PriorityOrdered、Order接口进行优先级区分
 		List<BeanPostProcessor> priorityOrderedPostProcessors = new ArrayList<>();
+		// 这个列表存放spring内部定义的BeanPostProcessor
 		List<BeanPostProcessor> internalPostProcessors = new ArrayList<>();
 		List<String> orderedPostProcessorNames = new ArrayList<>();
 		List<String> nonOrderedPostProcessorNames = new ArrayList<>();
 		for (String ppName : postProcessorNames) {
 			if (beanFactory.isTypeMatch(ppName, PriorityOrdered.class)) {
+				// 这里进行实例化了
 				BeanPostProcessor pp = beanFactory.getBean(ppName, BeanPostProcessor.class);
 				priorityOrderedPostProcessors.add(pp);
+				// 如果是MergedBeanDefinitionPostProcessor
+				// 就放入内部的列表中
 				if (pp instanceof MergedBeanDefinitionPostProcessor) {
 					internalPostProcessors.add(pp);
 				}
@@ -281,6 +320,8 @@ final class PostProcessorRegistrationDelegate {
 
 		// Re-register post-processor for detecting inner beans as ApplicationListeners,
 		// moving it to the end of the processor chain (for picking up proxies etc).
+		// 最后添加了一个用于检测实现ApplicationListener的子类bean的beanPostProcessor
+		// 在postProcessAfterInitialization中检测是否是ApplicationListener的子类
 		beanFactory.addBeanPostProcessor(new ApplicationListenerDetector(applicationContext));
 	}
 

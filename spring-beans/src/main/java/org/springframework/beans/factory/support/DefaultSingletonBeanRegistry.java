@@ -214,7 +214,9 @@ public class DefaultSingletonBeanRegistry extends SimpleAliasRegistry implements
 	public Object getSingleton(String beanName, ObjectFactory<?> singletonFactory) {
 		Assert.notNull(beanName, "Bean name must not be null");
 		synchronized (this.singletonObjects) {
+			// 直接从一级缓存里取
 			Object singletonObject = this.singletonObjects.get(beanName);
+			// 一级缓存没有
 			if (singletonObject == null) {
 				if (this.singletonsCurrentlyInDestruction) {
 					throw new BeanCreationNotAllowedException(beanName,
@@ -231,7 +233,9 @@ public class DefaultSingletonBeanRegistry extends SimpleAliasRegistry implements
 					this.suppressedExceptions = new LinkedHashSet<>();
 				}
 				try {
+					// 则直接调用传入的lambda表达式来生成对象
 					singletonObject = singletonFactory.getObject();
+					// 并标注是新生成的对象
 					newSingleton = true;
 				}
 				catch (IllegalStateException ex) {
@@ -256,7 +260,10 @@ public class DefaultSingletonBeanRegistry extends SimpleAliasRegistry implements
 					}
 					afterSingletonCreation(beanName);
 				}
+				// 这里判断是新生成的对象
 				if (newSingleton) {
+					// 则放入一级缓存
+					// 同时这个方法会移除二级缓存和三级缓存中相应的值
 					addSingleton(beanName, singletonObject);
 				}
 			}

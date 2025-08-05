@@ -932,7 +932,12 @@ public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFacto
 			// 这里侧面说明了一个问题，当在抽象类上标注spring bean相关的注解时，
 			// 也会对其收集beanDefinition，只不过不实例化而已
 			if (!bd.isAbstract() && bd.isSingleton() && !bd.isLazyInit()) {
-				// todo 从名字角度判断是否是工厂bean，这个if没看完
+				// 判断是否是Factory Bean
+				// 这里需要注意一点，Factory Bean作为工厂，他会产生两个bean，这里只讨论单例模式下的
+				// Factory Bean本身会存在singletonObjects
+				// 即使Factory Bean要生产的bean是单例，也不会在此阶段产生，而是懒加载的模式
+				// 并且就算产生了，也不是和其他单例bean一样，放在singletonObjects，
+				// 而是放在factoryBeanObjectCache
 				if (isFactoryBean(beanName)) {
 					Object bean = getBean(FACTORY_BEAN_PREFIX + beanName);
 					if (bean instanceof FactoryBean) {

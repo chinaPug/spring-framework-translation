@@ -248,12 +248,20 @@ public abstract class AbstractBeanFactory extends FactoryBeanRegistrySupport imp
 	protected <T> T doGetBean(
 			String name, @Nullable Class<T> requiredType, @Nullable Object[] args, boolean typeCheckOnly)
 			throws BeansException {
-
+		// 这里的name是application.getBean方法的入参
+		// 需要通过下行方法转化成在bean Factory，即ioc容器中的名字
+		// 举个例子，最经典的，factory bean类型，如果在application中，获取原始类型，需要前面加&
+		// 但实际上在bean Factory中，存的是没有&的,
+		// 不论是factory bean类型，还是其生成的bean类型，都会被转化成无&的，
+		// 区别在于存的map不在一个地方而已
 		String beanName = transformedBeanName(name);
 		Object beanInstance;
 
 		// Eagerly check singleton cache for manually registered singletons.
+		// 这个getSingleton其实就是三级缓存的调用获取方法
 		Object sharedInstance = getSingleton(beanName);
+		// 如果是第一次getSingleton(beanName)
+		// 那么返回的一定是null
 		if (sharedInstance != null && args == null) {
 			if (logger.isTraceEnabled()) {
 				if (isSingletonCurrentlyInCreation(beanName)) {
@@ -270,11 +278,14 @@ public abstract class AbstractBeanFactory extends FactoryBeanRegistrySupport imp
 		else {
 			// Fail if we're already creating this bean instance:
 			// We're assumably within a circular reference.
+			// 这里的意思是，如果正在创建这个bean实例，那么就抛出异常
+			// 因为这说明陷入了原型模式的循环依赖了
 			if (isPrototypeCurrentlyInCreation(beanName)) {
 				throw new BeanCurrentlyInCreationException(beanName);
 			}
 
 			// Check if bean definition exists in this factory.
+			// 判断父bean Factory是否包含这个bean定义
 			BeanFactory parentBeanFactory = getParentBeanFactory();
 			if (parentBeanFactory != null && !containsBeanDefinition(beanName)) {
 				// Not found -> check parent.
@@ -297,6 +308,8 @@ public abstract class AbstractBeanFactory extends FactoryBeanRegistrySupport imp
 			}
 
 			if (!typeCheckOnly) {
+				// 标记这个bean已经被创建，
+				// 或者将要被创建
 				markBeanAsCreated(beanName);
 			}
 
@@ -306,19 +319,26 @@ public abstract class AbstractBeanFactory extends FactoryBeanRegistrySupport imp
 				if (requiredType != null) {
 					beanCreation.tag("beanType", requiredType::toString);
 				}
+				// 最终可以作为生成Bean模板的BeanDefinition是RootBeanDefinition类型
 				RootBeanDefinition mbd = getMergedLocalBeanDefinition(beanName);
 				checkMergedBeanDefinition(mbd, beanName, args);
 
 				// Guarantee initialization of beans that the current bean depends on.
+				// 所有的依赖的bean
 				String[] dependsOn = mbd.getDependsOn();
+				// 如果有依赖的bean
 				if (dependsOn != null) {
+					// 这里循环遍历依赖的bean
 					for (String dep : dependsOn) {
+						// 这里检测一下有没有@DependsOn类型循环依赖
 						if (isDependent(beanName, dep)) {
 							throw new BeanCreationException(mbd.getResourceDescription(), beanName,
 									"Circular depends-on relationship between '" + beanName + "' and '" + dep + "'");
 						}
+						// 标记一下@DependsOn的依赖关系
 						registerDependentBean(dep, beanName);
 						try {
+							// 跳转到@DependsOn依赖的bean生成上
 							getBean(dep);
 						}
 						catch (NoSuchBeanDefinitionException ex) {
@@ -329,9 +349,12 @@ public abstract class AbstractBeanFactory extends FactoryBeanRegistrySupport imp
 				}
 
 				// Create bean instance.
+				// 如果是单例类型
 				if (mbd.isSingleton()) {
+					// 这里生成单例bean
 					sharedInstance = getSingleton(beanName, () -> {
 						try {
+							// 创建bean
 							return createBean(beanName, mbd, args);
 						}
 						catch (BeansException ex) {
